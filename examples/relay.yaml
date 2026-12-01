@@ -1,0 +1,126 @@
+# webhook-relay-ai example configuration.
+#
+# Secrets are read from the environment with ${VAR} (or ${VAR:-default}).
+# Inside YAML flow maps ({ ... }) quote them: secret: "${GITHUB_WEBHOOK_SECRET}".
+#
+# Try it:  GITHUB_WEBHOOK_SECRET=change-me-to-a-long-random-value \
+#          npx webhook-relay-ai serve -c examples/relay.yaml
+
+server:
+  host: 127.0.0.1 # loopback by default; see allowNonLoopbackBind
+  port: 8787
+  maxBodyBytes: 1048576 # 1 MiB
+  respond: async # 202 after auth; use "sync" to get the pipeline result back (debugging)
+
+logging:
+  level: info
+
+llm:
+  providers:
+    # Works offline with no API key: always returns this classification.
+    default:
+      type: mock
+      response:
+        category: info
+        priority: low
+        summary: "Mock classification (configure a real provider)"
+
+    # Any OpenAI-compatible endpoint (OpenAI, Ollama, vLLM, LM Studio, gateways).
+    # openai:
+    #   type: openai
+    #   baseUrl: https://api.openai.com/v1
+    #   apiKey: ${OPENAI_API_KEY}
+    #   model: your-model-name
+    #   timeoutMs: 15000
+
+    # Anthropic Messages API.
+    # anthropic:
+    #   type: anthropic
+    #   apiKey: ${ANTHROPIC_API_KEY}
+    #   model: your-model-name
+    #   timeoutMs: 15000
+
+destinations:
+  events:
+    type: file
+    path: ./data/events.jsonl
+
+  # slack-oncall:
+  #   type: slack
+  #   url: ${SLACK_WEBHOOK_URL}
+
+  # discord-dev:
+  #   type: discord
+  #   url: ${DISCORD_WEBHOOK_URL}
+
+  # ticketing:
+  #   type: http
+  #   url: https://tickets.example.com/api/webhooks
+  #   headers:
+  #     authorization: "Bearer ${TICKETS_TOKEN}"
+  #   body:
+  #     title: "{{llm.summary}}"
+  #     severity: "{{llm.priority}}"
+  #     source: "{{route.name}}"
+
+  # email-oncall:            # needs: npm install nodemailer
+  #   type: email
+  #   smtp: { host: smtp.example.com, port: 587, user: relay, pass: "${SMTP_PASSWORD}" }
+  #   from: relay@example.com
+  #   to: [oncall@example.com]
+
+delivery:
+  retry: { attempts: 5, baseDelayMs: 500, maxDelayMs: 30000 }
+  deadLetterPath: ./data/dead-letter.jsonl
+
+routes:
+  - name: github
+    path: /hooks/github
+    auth:
+      type: hmac
+      preset: github
+      secret: ${GITHUB_WEBHOOK_SECRET}
+    replay:
+      idHeader: x-github-delivery
+      ttlSeconds: 86400
+    steps:
+      - filter: 'headers.x-github-event in ["issues", "pull_request", "workflow_run"]'
+      - transform:
+          event: "{{event.type}}"
+          action: "{{payload.action}}"
+          repo: "{{payload.repository.full_name}}"
+          title: "{{payload.issue.title}}"
+          url: "{{payload.issue.html_url}}"
+      - llm:
+          provider: default
+          categories: [bug, incident, security, feature, question, info, other]
+          fallback:
+            priority: medium
+            summary: "GitHub {{event.type}} {{payload.action}} on {{payload.repository.full_name}}"
+      - route:
+          rules:
+            - when: 'llm.priority in ["high", "critical"] || llm.category == "security"'
+              to: [events] # e.g. [slack-oncall, events]
+          default: [events]
+
+  # - name: stripe
+  #   path: /hooks/stripe
+  #   auth: { type: hmac, preset: stripe, secret: "${STRIPE_WEBHOOK_SECRET}", toleranceSeconds: 300 }
+  #   replay: { idPath: payload.id }
+  #   steps:
+  #     - filter: 'payload.type startsWith "invoice." || payload.type startsWith "charge.dispute"'
+  #     - llm: { provider: default, categories: [billing, incident, info] }
+  #     - route:
+  #         rules:
+  #           - when: 'payload.type == "charge.dispute.created"'
+  #             to: [slack-oncall]
+  #         default: [events]
+
+  # - name: alerts
+  #   path: /hooks/alerts
+  #   auth: { type: shared-secret, header: authorization, prefix: "Bearer ", secret: "${ALERTS_TOKEN}" }
+  #   steps:
+  #     - llm: { provider: default }
+  #     - route:
+  #         default: [events]
+  #         allowLlmChoice: [slack-oncall, discord-dev]   # the model may pick from these names only

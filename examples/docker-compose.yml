@@ -1,0 +1,30 @@
+# docker compose -f examples/docker-compose.yml up --build
+#
+# Inside a container the relay must listen on 0.0.0.0, so the mounted config
+# (examples/relay.docker.yaml) sets server.allowNonLoopbackBind: true.
+# The port is published on 127.0.0.1 only: put a TLS-terminating reverse proxy
+# (Caddy, nginx, Traefik) or a tunnel in front of it to receive public webhooks.
+services:
+  webhook-relay:
+    build: ..
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?set GITHUB_WEBHOOK_SECRET}
+      # OPENAI_API_KEY: ${OPENAI_API_KEY}
+      # ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      # SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL}
+    volumes:
+      - ./relay.docker.yaml:/config/relay.yaml:ro
+      - relay-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  relay-data:
