@@ -48,7 +48,7 @@ export function parseRetryAfter(
   return undefined;
 }
 
-export function postJson(
+export async function postJson(
   rawUrl: string,
   body: unknown,
   opts: PostOptions = {},
@@ -60,7 +60,7 @@ export function postJson(
   });
 }
 
-export function postRaw(
+export async function postRaw(
   rawUrl: string,
   payload: Buffer,
   opts: PostOptions = {},

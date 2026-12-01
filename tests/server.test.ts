@@ -140,7 +140,7 @@ describe("relay server (end to end)", () => {
     await cleanup();
   });
 
-  const ghHeaders = (body: string, delivery = crypto.randomUUID()) => ({
+  const ghHeaders = (body: string, delivery: string = crypto.randomUUID()) => ({
     "x-github-event": "issues",
     "x-github-delivery": delivery,
     "x-hub-signature-256": signGithub(GH_SECRET, body),
@@ -161,7 +161,7 @@ describe("relay server (end to end)", () => {
     expect(result.destinations.map((d) => d.destination).sort()).toEqual(["oncall", "slack"]);
 
     const slackReq = mock.requests.find((r) => r.url === SLACK_PATH);
-    expect((slackReq?.json as { text: string }).text).toBe(
+    expect((slackReq?.json as { text?: string } | undefined)?.text).toBe(
       "*github* [CRITICAL] security: Possible credential leak",
     );
     const oncall = mock.requests.find((r) => r.url === "/oncall");
