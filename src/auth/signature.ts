@@ -46,7 +46,7 @@ export type VerifyResult =
       ok: true;
       /** Signed timestamp (unix seconds) when the scheme has one. */
       timestamp?: number;
-      /** sha256 of the presented signature. Used as a replay-cache key. Never the raw value. */
+      /** Canonical replay-cache key: sha256 of the recomputed HMAC (+ timestamp). Never the raw header. */
       signatureDigest?: string;
     }
   | { ok: false; reason: VerifyFailure };
@@ -65,8 +65,15 @@ function secrets(s: string | string[]): string[] {
   return (Array.isArray(s) ? s : [s]).filter((x) => typeof x === "string" && x.length > 0);
 }
 
-function digest(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
+/**
+ * Replay-cache key derived from the *verified, recomputed* HMAC (and signed timestamp), never from
+ * the header text. Every encoding of a valid signature (upper/lower-case hex, whitespace, reordered
+ * or duplicated Stripe entries, extra schemes) maps to the same key, so none can bypass the cache.
+ */
+function replayKey(scheme: string, expected: Buffer, ts?: number): string {
+  return createHash("sha256")
+    .update(`${scheme}:${ts ?? ""}:${expected.toString("hex")}`)
+    .digest("hex");
 }
 
 /** Constant-time equality for two byte buffers of possibly different length. */
@@ -152,15 +159,19 @@ export function verifyRequest(
   const tolerance = auth.toleranceSeconds ?? DEFAULT_TOLERANCE_SECONDS;
 
   if (auth.preset === "github") {
-    const raw = header(headers, "x-hub-signature-256");
+    const raw = header(headers, "x-hub-signature-256")?.trim();
     if (!raw) return { ok: false, reason: "missing_signature" };
-    if (!raw.startsWith("sha256=")) return { ok: false, reason: "malformed_signature" };
+    if (!raw.toLowerCase().startsWith("sha256="))
+      return { ok: false, reason: "malformed_signature" };
     const sig = decodeSig(raw.slice("sha256=".length), "hex");
     if (!sig) return { ok: false, reason: "malformed_signature" };
-    let match = false;
-    for (const k of keys) if (safeEqual(hmac("sha256", k, rawBody), sig)) match = true;
-    return match
-      ? { ok: true, signatureDigest: digest(raw) }
+    let matched: Buffer | null = null;
+    for (const k of keys) {
+      const expected = hmac("sha256", k, rawBody);
+      if (safeEqual(expected, sig)) matched = expected;
+    }
+    return matched
+      ? { ok: true, signatureDigest: replayKey("github", matched) }
       : { ok: false, reason: "invalid_signature" };
   }
 
@@ -181,19 +192,19 @@ export function verifyRequest(
     if (ts === null || t === undefined || v1.length === 0)
       return { ok: false, reason: "malformed_signature" };
     const payload = concat(t, rawBody);
-    let match = false;
+    let matched: Buffer | null = null;
     for (const k of keys) {
       const expected = hmac("sha256", k, payload);
       for (const candidate of v1) {
         const sig = decodeSig(candidate, "hex");
-        if (sig && safeEqual(expected, sig)) match = true;
+        if (sig && safeEqual(expected, sig)) matched = expected;
       }
     }
-    if (!match) return { ok: false, reason: "invalid_signature" };
+    if (!matched) return { ok: false, reason: "invalid_signature" };
     // Check freshness only after the signature is proven, so the timestamp is authentic.
     if (!withinTolerance(ts, nowSeconds, tolerance))
       return { ok: false, reason: "stale_timestamp" };
-    return { ok: true, timestamp: ts, signatureDigest: digest(raw) };
+    return { ok: true, timestamp: ts, signatureDigest: replayKey("stripe", matched, ts) };
   }
 
   // generic
@@ -215,15 +226,19 @@ export function verifyRequest(
     ts = parsed;
     payload = concat(tsRaw.trim(), rawBody);
   }
-  let match = false;
-  for (const k of keys) if (safeEqual(hmac(algorithm, k, payload), sig)) match = true;
-  if (!match) return { ok: false, reason: "invalid_signature" };
+  let matched: Buffer | null = null;
+  for (const k of keys) {
+    const expected = hmac(algorithm, k, payload);
+    if (safeEqual(expected, sig)) matched = expected;
+  }
+  if (!matched) return { ok: false, reason: "invalid_signature" };
   if (ts !== undefined && !withinTolerance(ts, nowSeconds, tolerance)) {
     return { ok: false, reason: "stale_timestamp" };
   }
+  const key = replayKey(`generic-${algorithm}`, matched, ts);
   return ts === undefined
-    ? { ok: true, signatureDigest: digest(raw) }
-    : { ok: true, timestamp: ts, signatureDigest: digest(raw) };
+    ? { ok: true, signatureDigest: key }
+    : { ok: true, timestamp: ts, signatureDigest: key };
 }
 
 /** Header names that carry credentials for a given auth config (stripped from logs and templates). */
