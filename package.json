@@ -1,0 +1,76 @@
+{
+  "name": "webhook-relay-ai",
+  "version": "0.1.0",
+  "description": "Self-hostable webhook relay: verify any webhook (GitHub, Stripe, generic HMAC), let an LLM classify, summarise and route it, and forward it to Slack, Discord, HTTP, email or JSONL.",
+  "keywords": [
+    "webhook",
+    "relay",
+    "llm",
+    "ai",
+    "hmac",
+    "github",
+    "stripe",
+    "slack",
+    "discord",
+    "self-hosted",
+    "router"
+  ],
+  "license": "Apache-2.0",
+  "author": "Anand Mishra",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anandprivate06/webhook-relay-ai.git"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "webhook-relay-ai": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "examples",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "prepublishOnly": "npm run check"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "yaml": "^2.9.1"
+  },
+  "peerDependencies": {
+    "nodemailer": ">=6"
+  },
+  "peerDependenciesMeta": {
+    "nodemailer": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^20.19.43",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}
