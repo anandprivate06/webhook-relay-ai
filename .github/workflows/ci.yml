@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Validate example config
+        run: node dist/cli.js check -c examples/relay.yaml
+        env:
+          GITHUB_WEBHOOK_SECRET: ci-only-placeholder-secret-value
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t webhook-relay-ai:ci .
+      - name: Config check inside the image
+        run: >
+          docker run --rm -e GITHUB_WEBHOOK_SECRET=ci-only-placeholder-secret-value
+          -v "$PWD/examples/relay.docker.yaml:/config/relay.yaml:ro"
+          webhook-relay-ai:ci check -c /config/relay.yaml

@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest a new destination, provider, preset or improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do that is hard or impossible today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Config shape, behaviour, and how it should be tested offline.
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security considerations
+      description: Does this touch authentication, outbound requests (SSRF), secrets or LLM output handling?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
