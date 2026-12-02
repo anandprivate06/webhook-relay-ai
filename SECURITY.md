@@ -10,7 +10,7 @@ webhook-relay-ai sits on the boundary between the internet and your internal too
 
 ## Reporting a vulnerability
 
-Please **do not open a public issue**. Use GitHub's private vulnerability reporting ("Report a vulnerability" under the repository's Security tab). Contact email: `[TBD]`.
+Please **do not open a public issue**. Use GitHub's private vulnerability reporting ("Report a vulnerability" under the repository's Security tab). Contact email: hello@vexlari.tech.
 
 Include the version, a minimal config (with secrets replaced by `${ENV}` references), the request that triggers the problem, and the impact you expect. We aim to acknowledge reports within 7 days. There is no bug bounty.
 
