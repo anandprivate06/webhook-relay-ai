@@ -8,7 +8,7 @@ GitHub / Stripe / anything ──► verify signature ──► filter ──►
                                                                              priority, summary)      dead-letter file)
 ```
 
-> Package name `webhook-relay-ai` on npm: `[to verify before publishing]`. Not published yet.
+> Not yet published to npm; install from GitHub as shown below. The npm package name will be confirmed at the first release.
 
 ## Why
 
@@ -26,7 +26,7 @@ It has two runtime dependencies (`yaml`, `ajv`). No telemetry, no database.
 Requires Node.js 20 or newer.
 
 ```bash
-npm install -g webhook-relay-ai      # or: npx webhook-relay-ai ...
+npm install -g github:anandprivate06/webhook-relay-ai   # builds on install
 # optional, only for email destinations:
 npm install -g nodemailer
 ```
@@ -34,7 +34,7 @@ npm install -g nodemailer
 From source:
 
 ```bash
-git clone <this repo> && cd webhook-relay-ai
+git clone https://github.com/anandprivate06/webhook-relay-ai.git && cd webhook-relay-ai
 npm ci && npm run build
 node dist/cli.js --help
 ```
